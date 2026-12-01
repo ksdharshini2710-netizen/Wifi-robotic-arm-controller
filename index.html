@@ -1,0 +1,386 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROVEX - Robotic Arm Controller</title>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #C5D3DB;
+  color: #263744;
+}
+
+header {
+  background: #263744;
+  color: white;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+header h1 {
+  font-size: 21px;
+  letter-spacing: 2px;
+}
+
+.status {
+  font-size: 12px;
+  color: #75D69A;
+}
+
+main {
+  padding: 22px;
+  max-width: 1200px;
+  margin: auto;
+}
+
+.heading {
+  margin-bottom: 16px;
+}
+
+.heading h2 {
+  font-size: 22px;
+}
+
+.heading p {
+  color: #687985;
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 18px;
+}
+
+.card {
+  background: #E7EEF1;
+  border: 1px solid #B5C5CE;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 3px 10px #26374415;
+}
+
+.card h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+#robotView {
+  width: 100%;
+  height: 420px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #D9E3E8;
+}
+
+.control {
+  margin: 20px 0;
+}
+
+.control label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+input[type=range] {
+  width: 100%;
+  accent-color: #344F62;
+}
+
+button {
+  border: none;
+  padding: 12px 18px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: bold;
+  margin: 5px 3px 0 0;
+}
+
+.dark {
+  background: #344F62;
+  color: white;
+}
+
+.red {
+  background: #AF3E55;
+  color: white;
+}
+
+.green {
+  color: #176D45;
+  font-weight: bold;
+}
+
+@media(max-width: 700px) {
+  header {
+    padding: 15px;
+  }
+
+  header h1 {
+    font-size: 16px;
+  }
+
+  main {
+    padding: 12px;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  #robotView {
+    height: 330px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>ROVEX</h1>
+  <div class="status">● SIMULATION READY</div>
+</header>
+
+<main>
+
+  <div class="heading">
+    <h2>Robotic Arm Dashboard</h2>
+    <p>3-DOF Articulated Robot | Virtual Simulation</p>
+  </div>
+
+  <div class="layout">
+
+    <section class="card">
+      <h3>3D ROBOT VISUALIZATION</h3>
+      <div id="robotView"></div>
+      <p class="green" id="robotStatus">● Virtual Robot Online</p>
+    </section>
+
+    <section class="card">
+      <h3>JOINT CONTROL</h3>
+
+      <div class="control">
+        <label>Base Rotation <span id="baseValue">0°</span></label>
+        <input id="base" type="range" min="-90" max="90" value="0">
+      </div>
+
+      <div class="control">
+        <label>Shoulder <span id="shoulderValue">25°</span></label>
+        <input id="shoulder" type="range" min="-45" max="90" value="25">
+      </div>
+
+      <div class="control">
+        <label>Elbow <span id="elbowValue">-35°</span></label>
+        <input id="elbow" type="range" min="-120" max="90" value="-35">
+      </div>
+
+      <div class="control">
+        <label>Gripper <span id="gripValue">Open</span></label>
+        <input id="grip" type="range" min="0" max="45" value="25">
+      </div>
+
+      <button class="dark" id="reset">RESET POSITION</button>
+      <button class="red" id="stop">EMERGENCY STOP</button>
+
+    </section>
+
+  </div>
+</main>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const container = document.getElementById("robotView");
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#D9E3E8");
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  container.clientWidth / container.clientHeight,
+  0.1,
+  100
+);
+
+camera.position.set(5, 4.5, 7);
+camera.lookAt(0, 2, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 2));
+
+const light = new THREE.DirectionalLight(0xffffff, 2.5);
+light.position.set(5, 8, 5);
+scene.add(light);
+
+const material = new THREE.MeshStandardMaterial({
+  color: "#344F62",
+  metalness: 0.55,
+  roughness: 0.3
+});
+
+const jointMaterial = new THREE.MeshStandardMaterial({
+  color: "#829BAA",
+  metalness: 0.6,
+  roughness: 0.25
+});
+
+const floor = new THREE.GridHelper(10, 20, "#829BAA", "#B6C7D0");
+scene.add(floor);
+
+function cylinder(radiusTop, radiusBottom, height, mat) {
+  return new THREE.Mesh(
+    new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 32),
+    mat
+  );
+}
+
+function joint(parent, y) {
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 24, 24),
+    jointMaterial
+  );
+  ball.position.y = y;
+  parent.add(ball);
+  return ball;
+}
+
+// Base
+const base = cylinder(0.65, 0.8, 0.35, material);
+base.position.y = 0.2;
+scene.add(base);
+
+// Rotating base
+const rotatingBase = new THREE.Group();
+rotatingBase.position.y = 0.38;
+scene.add(rotatingBase);
+
+// Shoulder
+joint(rotatingBase, 0.2);
+
+const shoulder = new THREE.Group();
+shoulder.position.y = 0.2;
+rotatingBase.add(shoulder);
+
+const upperArm = cylinder(0.17, 0.23, 1.8, material);
+upperArm.position.y = 0.9;
+shoulder.add(upperArm);
+
+// Elbow
+joint(shoulder, 1.8);
+
+const elbow = new THREE.Group();
+elbow.position.y = 1.8;
+shoulder.add(elbow);
+
+const forearm = cylinder(0.12, 0.17, 1.5, material);
+forearm.position.y = 0.75;
+elbow.add(forearm);
+
+// Wrist and gripper
+joint(elbow, 1.5);
+
+const wrist = new THREE.Group();
+wrist.position.y = 1.5;
+elbow.add(wrist);
+
+const palm = cylinder(0.18, 0.18, 0.22, jointMaterial);
+palm.rotation.z = Math.PI / 2;
+wrist.add(palm);
+
+function makeFinger(x) {
+  const finger = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.48, 0.14),
+    material
+  );
+  finger.position.set(x, 0.32, 0);
+  wrist.add(finger);
+  return finger;
+}
+
+const finger1 = makeFinger(-0.16);
+const finger2 = makeFinger(0.16);
+
+let stopped = false;
+
+function updateArm() {
+  if (stopped) return;
+
+  const baseAngle = Number(document.getElementById("base").value);
+  const shoulderAngle = Number(document.getElementById("shoulder").value);
+  const elbowAngle = Number(document.getElementById("elbow").value);
+  const gripAngle = Number(document.getElementById("grip").value);
+
+  rotatingBase.rotation.y = THREE.MathUtils.degToRad(baseAngle);
+  shoulder.rotation.z = THREE.MathUtils.degToRad(-shoulderAngle);
+  elbow.rotation.z = THREE.MathUtils.degToRad(-elbowAngle);
+
+  finger1.rotation.z = THREE.MathUtils.degToRad(gripAngle);
+  finger2.rotation.z = THREE.MathUtils.degToRad(-gripAngle);
+
+  document.getElementById("baseValue").textContent = baseAngle + "°";
+  document.getElementById("shoulderValue").textContent = shoulderAngle + "°";
+  document.getElementById("elbowValue").textContent = elbowAngle + "°";
+  document.getElementById("gripValue").textContent =
+    gripAngle === 0 ? "Closed" : "Open";
+}
+
+["base", "shoulder", "elbow", "grip"].forEach(id => {
+  document.getElementById(id).addEventListener("input", updateArm);
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  stopped = false;
+  document.getElementById("base").value = 0;
+  document.getElementById("shoulder").value = 25;
+  document.getElementById("elbow").value = -35;
+  document.getElementById("grip").value = 25;
+  document.getElementById("robotStatus").textContent = "● Virtual Robot Online";
+  updateArm();
+});
+
+document.getElementById("stop").addEventListener("click", () => {
+  stopped = true;
+  document.getElementById("robotStatus").textContent = "● Simulation Paused";
+});
+
+updateArm();
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+
+animate();
+
+window.addEventListener("resize", () => {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+</script>
+
+</body>
+</html>
