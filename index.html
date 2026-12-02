@@ -11,19 +11,17 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,sans-serif; color:var(--txt); background:var(--bg); }
   header { background:var(--hd); color:#fff; padding:10px 14px; font-weight:700; }
-  header small { display:block; font-weight:400; font-size:11px; opacity:.7; }
+  header small { display:block; font-weight:400; font-size:11px; opacity:.8; }
   button { font:inherit; color:var(--txt); background:var(--card); border:1px solid #9fb0bc;
            border-radius:10px; padding:10px; flex:1; }
   button.on { background:var(--hd); color:#fff; }
-  /* display */
   #display { display:none; position:fixed; inset:0; background:#0b1020; color:#fff; }
   #view { position:absolute; inset:48px 0 0 0; }
-  #info { position:absolute; top:60px; left:12px; background:#151c33cc; padding:12px; border-radius:12px; font-size:13px; }
+  #info { position:absolute; top:60px; left:12px; background:#151c33dd; padding:12px; border-radius:12px; font-size:13px; max-width:260px; }
   #info img { display:block; margin:8px 0; background:#fff; padding:4px; border-radius:6px; }
-  #info a { color:#7cc4ff; word-break:break-all; }
+  #info a { color:#7cc4ff; word-break:break-all; font-size:11px; }
   #angles { position:absolute; bottom:10px; left:12px; font:12px monospace; background:#151c33cc; padding:8px; border-radius:8px; }
   #stop { display:none; position:absolute; top:60px; right:12px; background:var(--red); padding:10px 14px; border-radius:10px; font-weight:700; }
-  /* controller */
   #ctrl { display:none; touch-action:none; -webkit-user-select:none; user-select:none; }
   .card { background:var(--card); border-radius:14px; padding:12px; margin:10px 12px; }
   .row { display:flex; gap:8px; margin-bottom:8px; }
@@ -32,7 +30,7 @@
          background:#d3dce2; border:2px solid #243342; touch-action:none; }
   #knob { width:84px; height:84px; border-radius:50%; background:var(--hd); position:absolute; left:63px; top:63px; }
   input[type=range] { width:100%; }
-  #estop { background:var(--red); color:#fff; font-weight:700; border-color:var(--red); width:calc(100% - 24px); margin:0 12px 20px; padding:14px; }
+  #estop { background:var(--red); color:#fff; font-weight:700; border-color:var(--red); width:calc(100% - 24px); margin:0 12px 10px; padding:14px; }
 </style>
 </head>
 <body>
@@ -42,12 +40,12 @@
   <header>ROVEX <small>Robot Arm Display</small></header>
   <div id="view"></div>
   <div id="info">
-    <b>Phone la scan pannunga</b>
-    <img id="qr" width="130" height="130" alt="QR">
+    <b>Scan this QR code with your phone</b>
+    <img id="qr" width="130" height="130" alt="QR code">
     <div>Code: <b id="code"></b></div>
     <a id="link" href="#"></a>
-    <div id="dstatus" style="margin-top:6px">Waiting for phone...</div>
-    <button style="margin-top:8px" onclick="asPhone()">Naan phone</button>
+    <div id="dstatus" style="margin-top:6px">Starting...</div>
+    <button style="margin-top:8px" onclick="asPhone()">I am the phone</button>
   </div>
   <div id="angles"></div>
   <div id="stop">EMERGENCY STOP ACTIVE</div>
@@ -73,30 +71,54 @@
   </div>
   <div class="card" id="joints"></div>
   <button id="estop">EMERGENCY STOP</button>
-  <button id="reset" style="width:calc(100% - 24px);margin:-10px 12px 20px">Reset E-Stop</button>
+  <button id="reset" style="width:calc(100% - 24px);margin:0 12px 20px">Reset E-Stop</button>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const roomCode = params.get('c');
-function asPhone() { const c = prompt('Laptop la irukkura code type pannunga'); if (c) location.search = '?c=' + c.trim(); }
+const ICE = { config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+] } };
 
-if (roomCode) startController(roomCode); else startDisplay();
+function asPhone() {
+  const c = prompt('Enter the code shown on the laptop');
+  if (c) location.search = '?c=' + c.trim();
+}
+
+if (typeof Peer === 'undefined') {
+  document.body.innerHTML = '<p style="padding:20px">Could not load PeerJS. Check your internet connection and reload.</p>';
+} else if (roomCode) startController(roomCode);
+else startDisplay();
 
 /* ================= DISPLAY (LAPTOP) ================= */
 function startDisplay() {
   $('display').style.display = 'block';
-  const code = Math.random().toString(36).slice(2, 8);
+  let code = sessionStorage.getItem('rovexCode');
+  if (!code) { code = Math.random().toString(36).slice(2, 8); sessionStorage.setItem('rovexCode', code); }
   const link = location.origin + location.pathname + '?c=' + code;
   $('code').textContent = code; $('link').textContent = link; $('link').href = link;
   $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=' + encodeURIComponent(link);
 
-  const peer = new Peer('rovex-' + code);
+  const peer = new Peer('rovex-' + code, ICE);
+  peer.on('open', () => $('dstatus').textContent = 'Ready. Waiting for phone...');
+  peer.on('disconnected', () => { $('dstatus').textContent = 'Reconnecting to server...'; peer.reconnect(); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') {
+      sessionStorage.removeItem('rovexCode');
+      $('dstatus').textContent = 'Code in use. Reloading...';
+      setTimeout(() => location.reload(), 1500);
+    } else $('dstatus').textContent = 'Error: ' + e.type;
+  });
   peer.on('connection', c => {
     c.on('open', () => $('dstatus').textContent = 'Phone connected \u2713');
-    c.on('data', onMsg);
-    c.on('close', () => { $('dstatus').textContent = 'Phone disconnected'; jx = jy = 0; });
+    c.on('data', m => window.onMsg(m));
+    c.on('close', () => { $('dstatus').textContent = 'Phone disconnected. Waiting...'; window.onMsg({ t: 'J', x: 0, y: 0, p: 0, s: 50 }); });
   });
 
   // --- 3D scene ---
@@ -172,17 +194,32 @@ function startDisplay() {
 /* ================= CONTROLLER (PHONE) ================= */
 function startController(code) {
   $('ctrl').style.display = 'block';
-  let conn = null, pair = 0, speed = 50, x = 0, y = 0, dragging = false;
+  let conn = null, pair = 0, speed = 50, x = 0, y = 0, dragging = false, tries = 0;
   const send = o => { if (conn && conn.open) conn.send(o); };
+  const status = t => $('cstatus').textContent = t;
 
-  const peer = new Peer();
-  peer.on('open', () => {
-    conn = peer.connect('rovex-' + code);
-    conn.on('open', () => $('cstatus').textContent = 'Connected \u2713');
-    conn.on('close', () => $('cstatus').textContent = 'Disconnected');
-    conn.on('error', () => $('cstatus').textContent = 'Error');
+  const peer = new Peer(undefined, ICE);
+  peer.on('open', () => connectToLaptop());
+  peer.on('disconnected', () => peer.reconnect());
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') status('Laptop not found. Keep the laptop page open and scan the QR again');
+    else status('Error: ' + e.type);
   });
-  peer.on('error', () => $('cstatus').textContent = 'Code thappu / laptop page open illa');
+
+  function connectToLaptop() {
+    tries++;
+    status('Connecting... (try ' + tries + ')');
+    conn = peer.connect('rovex-' + code, { reliable: true });
+    const timer = setTimeout(() => {
+      if (!conn.open) {
+        conn.close();
+        if (tries < 5) connectToLaptop();
+        else status('Could not connect. Reload this page');
+      }
+    }, 8000);
+    conn.on('open', () => { clearTimeout(timer); status('Connected \u2713'); });
+    conn.on('close', () => { status('Disconnected. Reconnecting...'); tries = 0; setTimeout(connectToLaptop, 1000); });
+  }
 
   // joystick
   const pad = $('pad'), knob = $('knob');
