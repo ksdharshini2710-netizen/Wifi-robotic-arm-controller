@@ -3,138 +3,230 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<title>ROVEX Controller</title>
+<title>ROVEX</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js"></script>
 <style>
-  :root { --bg:#0b1020; --card:#151c33; --acc:#3ea6ff; --txt:#e8ecf8; --dim:#8a93b2; --red:#e5384f; }
-  * { box-sizing:border-box; touch-action:none; -webkit-user-select:none; user-select:none; }
-  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,sans-serif;
-         padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
-  h1 { font-size:18px; margin:14px 0 2px; } .sub { color:var(--dim); font-size:12px; margin-bottom:10px; }
-  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:10px; }
-  .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
-  select,input,button { font:inherit; color:var(--txt); background:#0f1630; border:1px solid #2a3560;
-         border-radius:10px; padding:9px 10px; }
-  input[type=text]{ flex:1; touch-action:auto; user-select:text; }
-  button { flex:1; } button.on { background:var(--acc); color:#001; border-color:var(--acc); }
-  #status { font-size:12px; color:var(--dim); }
+  :root { --bg:#c4d0d8; --hd:#243342; --card:#e3e9ed; --txt:#1b2733; --red:#d93a3a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; color:var(--txt); background:var(--bg); }
+  header { background:var(--hd); color:#fff; padding:10px 14px; font-weight:700; }
+  header small { display:block; font-weight:400; font-size:11px; opacity:.7; }
+  button { font:inherit; color:var(--txt); background:var(--card); border:1px solid #9fb0bc;
+           border-radius:10px; padding:10px; flex:1; }
+  button.on { background:var(--hd); color:#fff; }
+  /* display */
+  #display { display:none; position:fixed; inset:0; background:#0b1020; color:#fff; }
+  #view { position:absolute; inset:48px 0 0 0; }
+  #info { position:absolute; top:60px; left:12px; background:#151c33cc; padding:12px; border-radius:12px; font-size:13px; }
+  #info img { display:block; margin:8px 0; background:#fff; padding:4px; border-radius:6px; }
+  #info a { color:#7cc4ff; word-break:break-all; }
+  #angles { position:absolute; bottom:10px; left:12px; font:12px monospace; background:#151c33cc; padding:8px; border-radius:8px; }
+  #stop { display:none; position:absolute; top:60px; right:12px; background:var(--red); padding:10px 14px; border-radius:10px; font-weight:700; }
+  /* controller */
+  #ctrl { display:none; touch-action:none; -webkit-user-select:none; user-select:none; }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin:10px 12px; }
+  .row { display:flex; gap:8px; margin-bottom:8px; }
+  .lbl { font-size:12px; display:flex; justify-content:space-between; }
   #pad { width:210px; height:210px; border-radius:50%; margin:6px auto; position:relative;
-         background:radial-gradient(circle,#1b2547,#0f1630); border:2px solid #2a3560; }
-  #knob { width:84px; height:84px; border-radius:50%; background:var(--acc); position:absolute;
-          left:63px; top:63px; box-shadow:0 0 18px #3ea6ff88; }
-  .lbl { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; }
-  input[type=range]{ width:100%; padding:0; touch-action:auto; }
-  #estop { background:var(--red); border-color:var(--red); font-weight:700; font-size:16px; padding:14px; }
+         background:#d3dce2; border:2px solid #243342; touch-action:none; }
+  #knob { width:84px; height:84px; border-radius:50%; background:var(--hd); position:absolute; left:63px; top:63px; }
+  input[type=range] { width:100%; }
+  #estop { background:var(--red); color:#fff; font-weight:700; border-color:var(--red); width:calc(100% - 24px); margin:0 12px 20px; padding:14px; }
 </style>
 </head>
 <body>
-<h1>ROVEX</h1>
-<div class="sub">Intelligent Robotic Control System</div>
 
-<div class="card">
-  <div class="row">
-    <button id="tWifi" class="on">WiFi</button>
-    <button id="tBle">Bluetooth</button>
+<!-- LAPTOP: ROBOT ARM DISPLAY -->
+<div id="display">
+  <header>ROVEX <small>Robot Arm Display</small></header>
+  <div id="view"></div>
+  <div id="info">
+    <b>Phone la scan pannunga</b>
+    <img id="qr" width="130" height="130" alt="QR">
+    <div>Code: <b id="code"></b></div>
+    <a id="link" href="#"></a>
+    <div id="dstatus" style="margin-top:6px">Waiting for phone...</div>
+    <button style="margin-top:8px" onclick="asPhone()">Naan phone</button>
   </div>
-  <div class="row" id="wifiRow">
-    <input type="text" id="ip" placeholder="ESP32 IP e.g. 192.168.4.1" value="192.168.4.1">
-  </div>
-  <div class="row"><button id="conn">Connect</button><span id="status">Not connected</span></div>
+  <div id="angles"></div>
+  <div id="stop">EMERGENCY STOP ACTIVE</div>
 </div>
 
-<div class="card">
-  <div id="pad"><div id="knob"></div></div>
-  <div class="lbl"><span>X: <b id="vx">0</b></span><span>Y: <b id="vy">0</b></span></div>
-</div>
-
-<div class="card">
-  <div class="lbl"><span>Speed</span><span id="spv">50</span></div>
-  <input type="range" id="speed" min="0" max="100" value="50">
-  <div class="row" style="margin-top:8px">
-    <button id="gOpen">Gripper Open</button><button id="gClose">Gripper Close</button>
+<!-- PHONE: JOYSTICK CONTROLLER -->
+<div id="ctrl">
+  <header>ROVEX <small>Joystick Control &middot; <span id="cstatus">Connecting...</span></small></header>
+  <div class="card">
+    <div class="row">
+      <button class="pair on" data-p="0">J1+J2</button>
+      <button class="pair" data-p="1">J3+J4</button>
+      <button class="pair" data-p="2">J5+J6</button>
+    </div>
+    <div id="pad"><div id="knob"></div></div>
+    <div class="lbl"><span>X: <b id="vx">0</b></span><span>Y: <b id="vy">0</b></span></div>
   </div>
-  <div class="row">
-    <button id="mMan" class="on">Manual</button><button id="mAuto">Auto</button>
+  <div class="card">
+    <div class="lbl"><span>Speed</span><span id="spv">50</span></div>
+    <input type="range" id="speed" min="0" max="100" value="50">
+    <div class="row" style="margin-top:8px"><button id="gOpen">Gripper Open</button><button id="gClose">Gripper Close</button></div>
+    <div class="row"><button id="mMan" class="on">Manual</button><button id="mAuto">Auto</button></div>
   </div>
+  <div class="card" id="joints"></div>
+  <button id="estop">EMERGENCY STOP</button>
+  <button id="reset" style="width:calc(100% - 24px);margin:-10px 12px 20px">Reset E-Stop</button>
 </div>
-
-<div class="card" id="joints"></div>
-<button id="estop" style="width:100%">EMERGENCY STOP</button>
 
 <script>
 const $ = id => document.getElementById(id);
-let mode = 'wifi', ble = null, connected = false, speed = 50;
+const params = new URLSearchParams(location.search);
+const roomCode = params.get('c');
+function asPhone() { const c = prompt('Laptop la irukkura code type pannunga'); if (c) location.search = '?c=' + c.trim(); }
 
-// Commands (one per line): J,x,y  S,speed  G,1|0  E  MODE,manual|auto  M,joint,angle
-async function send(cmd) {
-  if (!connected) return;
-  try {
-    if (mode === 'ble') {
-      await ble.writeValueWithoutResponse(new TextEncoder().encode(cmd + '\n'));
-    } else {
-      await fetch(`http://${$('ip').value}/cmd?c=${encodeURIComponent(cmd)}`, { mode: 'no-cors' });
+if (roomCode) startController(roomCode); else startDisplay();
+
+/* ================= DISPLAY (LAPTOP) ================= */
+function startDisplay() {
+  $('display').style.display = 'block';
+  const code = Math.random().toString(36).slice(2, 8);
+  const link = location.origin + location.pathname + '?c=' + code;
+  $('code').textContent = code; $('link').textContent = link; $('link').href = link;
+  $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=' + encodeURIComponent(link);
+
+  const peer = new Peer('rovex-' + code);
+  peer.on('connection', c => {
+    c.on('open', () => $('dstatus').textContent = 'Phone connected \u2713');
+    c.on('data', onMsg);
+    c.on('close', () => { $('dstatus').textContent = 'Phone disconnected'; jx = jy = 0; });
+  });
+
+  // --- 3D scene ---
+  const view = $('view');
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b1020);
+  const cam = new THREE.PerspectiveCamera(45, view.clientWidth / view.clientHeight, 0.1, 100);
+  cam.position.set(4.5, 3.5, 5.5); cam.lookAt(0, 1.6, 0);
+  const ren = new THREE.WebGLRenderer({ antialias: true });
+  ren.setSize(view.clientWidth, view.clientHeight); view.appendChild(ren.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff, .65));
+  const dl = new THREE.DirectionalLight(0xffffff, .8); dl.position.set(5, 8, 4); scene.add(dl);
+  scene.add(new THREE.GridHelper(12, 24, 0x2a3560, 0x1b2547));
+
+  const M = c => new THREE.MeshStandardMaterial({ color: c, metalness: .4, roughness: .5 });
+  const box = (w, h, d, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); m.position.y = y; return m; };
+  const cyl = (r, h, c, y) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), M(c)); m.position.y = y; return m; };
+
+  const j1 = new THREE.Group(); j1.position.y = .3; scene.add(j1);
+  scene.add(cyl(.8, .3, 0x243342, .15)); j1.add(cyl(.45, .5, 0x3a4f63, .25));
+  const j2 = new THREE.Group(); j2.position.y = .5; j1.add(j2); j2.add(box(.3, 1.6, .3, 0x5d7488, .8));
+  const j3 = new THREE.Group(); j3.position.y = 1.6; j2.add(j3); j3.add(box(.24, 1.3, .24, 0x7b93a6, .65));
+  const j4 = new THREE.Group(); j4.position.y = 1.3; j3.add(j4); j4.add(cyl(.15, .4, 0x3a4f63, .2));
+  const j5 = new THREE.Group(); j5.position.y = .4; j4.add(j5); j5.add(box(.22, .3, .22, 0x5d7488, .15));
+  const j6 = new THREE.Group(); j6.position.y = .3; j5.add(j6); j6.add(cyl(.12, .1, 0x243342, .05));
+  const fL = box(.06, .3, .1, 0xd93a3a, .25), fR = box(.06, .3, .1, 0xd93a3a, .25);
+  j6.add(fL); j6.add(fR);
+
+  // --- state ---
+  const a = [0, 0, 0, 0, 0, 0], tg = [0, 0, 0, 0, 0, 0];
+  let jx = 0, jy = 0, pair = 0, spd = 50, grip = 1, gv = 1, auto = false, stop = false;
+  const lim = i => i === 0 ? 180 : 90;
+  const cl = (v, i) => Math.max(-lim(i), Math.min(lim(i), v));
+  const rad = d => d * Math.PI / 180;
+
+  window.onMsg = function (m) {
+    if (m.t === 'J') { if (!stop) { jx = m.x; jy = m.y; } pair = m.p; spd = m.s; }
+    else if (m.t === 'S') spd = m.v;
+    else if (m.t === 'G') grip = m.v;
+    else if (m.t === 'M') tg[m.i] = m.v;
+    else if (m.t === 'MODE') auto = m.v === 'auto';
+    else if (m.t === 'E') { stop = true; jx = jy = 0; $('stop').style.display = 'block'; }
+    else if (m.t === 'R') { stop = false; $('stop').style.display = 'none'; }
+  };
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (!stop) {
+      if (auto) {
+        const t = Date.now() / 1000;
+        [Math.sin(t * .6) * 90, Math.sin(t * .5) * 50, Math.cos(t * .7) * 60,
+         Math.sin(t * .9) * 40, Math.sin(t * 1.1) * 60, Math.sin(t * 1.3) * 90].forEach((v, i) => tg[i] = v);
+      } else {
+        const k = spd / 100 * 1.5, p = pair * 2;
+        tg[p] = cl(tg[p] + jx / 100 * k, p);
+        tg[p + 1] = cl(tg[p + 1] + jy / 100 * k, p + 1);
+      }
+      for (let i = 0; i < 6; i++) a[i] += (tg[i] - a[i]) * .15;
+      gv += (grip - gv) * .15;
     }
-  } catch (e) { $('status').textContent = 'Send error'; }
+    j1.rotation.y = rad(a[0]); j2.rotation.z = rad(a[1]); j3.rotation.z = rad(a[2]);
+    j4.rotation.z = rad(a[3]); j5.rotation.x = rad(a[4]); j6.rotation.y = rad(a[5]);
+    fL.position.x = -(.06 + .12 * gv); fR.position.x = .06 + .12 * gv;
+    $('angles').textContent = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'].map((n, i) => n + ': ' + Math.round(a[i]) + '\u00b0').join('  ');
+    ren.render(scene, cam);
+  })();
+
+  addEventListener('resize', () => {
+    ren.setSize(view.clientWidth, view.clientHeight);
+    cam.aspect = view.clientWidth / view.clientHeight; cam.updateProjectionMatrix();
+  });
 }
 
-$('tWifi').onclick = () => setMode('wifi');
-$('tBle').onclick = () => setMode('ble');
-function setMode(m) {
-  mode = m; connected = false;
-  $('tWifi').classList.toggle('on', m === 'wifi');
-  $('tBle').classList.toggle('on', m === 'ble');
-  $('wifiRow').style.display = m === 'wifi' ? 'flex' : 'none';
-  $('status').textContent = 'Not connected';
-}
-$('conn').onclick = async () => {
-  if (mode === 'wifi') { connected = true; $('status').textContent = 'WiFi ready: ' + $('ip').value; return; }
-  try {
-    const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ services: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'] }] });
-    const srv = await dev.gatt.connect();
-    const svc = await srv.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
-    ble = await svc.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
-    connected = true; $('status').textContent = 'Bluetooth: ' + dev.name;
-    dev.addEventListener('gattserverdisconnected', () => { connected = false; $('status').textContent = 'Disconnected'; });
-  } catch (e) { $('status').textContent = 'BLE failed (use Android Chrome)'; }
-};
+/* ================= CONTROLLER (PHONE) ================= */
+function startController(code) {
+  $('ctrl').style.display = 'block';
+  let conn = null, pair = 0, speed = 50, x = 0, y = 0, dragging = false;
+  const send = o => { if (conn && conn.open) conn.send(o); };
 
-// Joystick
-const pad = $('pad'), knob = $('knob'); let x = 0, y = 0, dragging = false;
-function move(ev) {
-  const r = pad.getBoundingClientRect(), R = r.width / 2;
-  let dx = ev.clientX - (r.left + R), dy = ev.clientY - (r.top + R);
-  const d = Math.hypot(dx, dy), max = R - 42;
-  if (d > max) { dx *= max / d; dy *= max / d; }
-  knob.style.left = (R - 42 + dx) + 'px'; knob.style.top = (R - 42 + dy) + 'px';
-  x = Math.round(dx / max * 100); y = Math.round(-dy / max * 100);
-  $('vx').textContent = x; $('vy').textContent = y;
-}
-function release() {
-  dragging = false; x = y = 0;
-  knob.style.left = knob.style.top = '63px';
-  $('vx').textContent = $('vy').textContent = 0; send('J,0,0');
-}
-pad.addEventListener('pointerdown', e => { dragging = true; pad.setPointerCapture(e.pointerId); move(e); });
-pad.addEventListener('pointermove', e => dragging && move(e));
-pad.addEventListener('pointerup', release);
-pad.addEventListener('pointercancel', release);
-setInterval(() => { if (dragging) send(`J,${x},${y}`); }, 60);
+  const peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect('rovex-' + code);
+    conn.on('open', () => $('cstatus').textContent = 'Connected \u2713');
+    conn.on('close', () => $('cstatus').textContent = 'Disconnected');
+    conn.on('error', () => $('cstatus').textContent = 'Error');
+  });
+  peer.on('error', () => $('cstatus').textContent = 'Code thappu / laptop page open illa');
 
-// Other controls
-$('speed').oninput = e => { speed = e.target.value; $('spv').textContent = speed; send('S,' + speed); };
-$('gOpen').onclick = () => send('G,1');
-$('gClose').onclick = () => send('G,0');
-$('mMan').onclick = () => { $('mMan').classList.add('on'); $('mAuto').classList.remove('on'); send('MODE,manual'); };
-$('mAuto').onclick = () => { $('mAuto').classList.add('on'); $('mMan').classList.remove('on'); send('MODE,auto'); };
-$('estop').onclick = () => { send('E'); release(); };
+  // joystick
+  const pad = $('pad'), knob = $('knob');
+  function move(ev) {
+    const r = pad.getBoundingClientRect(), R = r.width / 2;
+    let dx = ev.clientX - (r.left + R), dy = ev.clientY - (r.top + R);
+    const d = Math.hypot(dx, dy), max = R - 42;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    knob.style.left = (R - 42 + dx) + 'px'; knob.style.top = (R - 42 + dy) + 'px';
+    x = Math.round(dx / max * 100); y = Math.round(-dy / max * 100);
+    $('vx').textContent = x; $('vy').textContent = y;
+  }
+  function release() {
+    dragging = false; x = y = 0;
+    knob.style.left = knob.style.top = '63px';
+    $('vx').textContent = $('vy').textContent = 0;
+    send({ t: 'J', x: 0, y: 0, p: pair, s: speed });
+  }
+  pad.addEventListener('pointerdown', e => { dragging = true; pad.setPointerCapture(e.pointerId); move(e); });
+  pad.addEventListener('pointermove', e => dragging && move(e));
+  pad.addEventListener('pointerup', release);
+  pad.addEventListener('pointercancel', release);
+  setInterval(() => { if (dragging) send({ t: 'J', x, y, p: pair, s: speed }); }, 50);
 
-// Joint sliders (change names/count to match your arm)
-['Base', 'Shoulder', 'Elbow', 'Wrist'].forEach((n, i) => {
-  $('joints').insertAdjacentHTML('beforeend',
-    `<div class="lbl"><span>${n}</span><span id="j${i}v">90°</span></div>
-     <input type="range" min="0" max="180" value="90" id="j${i}">`);
-  $('j' + i).oninput = e => { $('j' + i + 'v').textContent = e.target.value + '°'; send(`M,${i},${e.target.value}`); };
-});
+  document.querySelectorAll('.pair').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.pair').forEach(o => o.classList.remove('on'));
+    b.classList.add('on'); pair = +b.dataset.p;
+  });
+  $('speed').oninput = e => { speed = +e.target.value; $('spv').textContent = speed; send({ t: 'S', v: speed }); };
+  $('gOpen').onclick = () => send({ t: 'G', v: 1 });
+  $('gClose').onclick = () => send({ t: 'G', v: 0 });
+  $('mMan').onclick = () => { $('mMan').classList.add('on'); $('mAuto').classList.remove('on'); send({ t: 'MODE', v: 'manual' }); };
+  $('mAuto').onclick = () => { $('mAuto').classList.add('on'); $('mMan').classList.remove('on'); send({ t: 'MODE', v: 'auto' }); };
+  $('estop').onclick = () => { send({ t: 'E' }); release(); };
+  $('reset').onclick = () => send({ t: 'R' });
+
+  ['J1 Base', 'J2 Shoulder', 'J3 Elbow', 'J4 Wrist1', 'J5 Wrist2', 'J6 Wrist3'].forEach((n, i) => {
+    const m = i === 0 ? 180 : 90;
+    $('joints').insertAdjacentHTML('beforeend',
+      `<div class="lbl"><span>${n}</span><span id="j${i}v">0\u00b0</span></div>
+       <input type="range" min="-${m}" max="${m}" value="0" id="j${i}">`);
+    $('j' + i).oninput = e => { $('j' + i + 'v').textContent = e.target.value + '\u00b0'; send({ t: 'M', i, v: +e.target.value }); };
+  });
+}
 </script>
 </body>
 </html>
