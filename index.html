@@ -1,318 +1,140 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ARES | Robotic Arm Control</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ROVEX Controller</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial,sans-serif;background:#cbd6dc;color:#243442}
-header{padding:17px 22px;background:#263744;color:white;display:flex;justify-content:space-between;align-items:center}
-header h2{margin:0;font-size:20px;letter-spacing:2px}
-header span{font-size:12px;color:#b9cbd5}
-main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;padding:16px;max-width:1400px;margin:auto}
-.panel{background:#e8eef1;border:1px solid #b8c7ce;border-radius:15px;overflow:hidden;box-shadow:0 5px 15px #344b5a18}
-.viewer{height: min(72vh,650px);min-height:420px;position:relative;background:linear-gradient(145deg,#e8eef1,#c4d0d7)}
-#scene{width:100%;height:100%;display:block}
-.viewer-label{position:absolute;top:16px;left:17px;font-size:12px;font-weight:bold;letter-spacing:1.5px;color:#536675}
-.status{position:absolute;bottom:15px;left:17px;background:#263744;color:#eaf1f4;padding:9px 13px;border-radius:8px;font-size:11px}
-.side{padding:18px}
-.side h3{margin:0 0 17px;font-size:16px}
-.control{padding:13px 0;border-bottom:1px solid #cbd5da}
-.control label{display:flex;justify-content:space-between;font-size:13px;font-weight:bold;margin-bottom:10px}
-.control output{color:#b43b36}
-input[type=range]{width:100%;accent-color:#b83d35}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:17px}
-button{border:0;border-radius:8px;padding:12px 8px;background:#314958;color:white;font-weight:bold;cursor:pointer}
-button:hover{filter:brightness(1.12)}
-button.red{background:#b43b36}
-button.light{background:#d3dfe4;color:#263744}
-.note{font-size:11px;color:#647783;line-height:1.6;margin-top:15px}
-@media(max-width:760px){main{grid-template-columns:1fr}.viewer{height:55vh;min-height:340px}.side{padding:15px}}
+  :root { --bg:#0b1020; --card:#151c33; --acc:#3ea6ff; --txt:#e8ecf8; --dim:#8a93b2; --red:#e5384f; }
+  * { box-sizing:border-box; touch-action:none; -webkit-user-select:none; user-select:none; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,sans-serif;
+         padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom); }
+  h1 { font-size:18px; margin:14px 0 2px; } .sub { color:var(--dim); font-size:12px; margin-bottom:10px; }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  select,input,button { font:inherit; color:var(--txt); background:#0f1630; border:1px solid #2a3560;
+         border-radius:10px; padding:9px 10px; }
+  input[type=text]{ flex:1; touch-action:auto; user-select:text; }
+  button { flex:1; } button.on { background:var(--acc); color:#001; border-color:var(--acc); }
+  #status { font-size:12px; color:var(--dim); }
+  #pad { width:210px; height:210px; border-radius:50%; margin:6px auto; position:relative;
+         background:radial-gradient(circle,#1b2547,#0f1630); border:2px solid #2a3560; }
+  #knob { width:84px; height:84px; border-radius:50%; background:var(--acc); position:absolute;
+          left:63px; top:63px; box-shadow:0 0 18px #3ea6ff88; }
+  .lbl { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; }
+  input[type=range]{ width:100%; padding:0; touch-action:auto; }
+  #estop { background:var(--red); border-color:var(--red); font-weight:700; font-size:16px; padding:14px; }
 </style>
 </head>
 <body>
-<header>
-  <h2>ARES <span>ROBOTIC ARM SYSTEM</span></h2>
-  <span>3-DOF · GRIPPER CONTROL</span>
-</header>
+<h1>ROVEX</h1>
+<div class="sub">Intelligent Robotic Control System</div>
 
-<main>
-  <section class="panel viewer">
-    <div class="viewer-label">3D ROBOT VISUALIZATION</div>
-    <canvas id="scene"></canvas>
-    <div class="status" id="status">● SYSTEM READY</div>
-  </section>
+<div class="card">
+  <div class="row">
+    <button id="tWifi" class="on">WiFi</button>
+    <button id="tBle">Bluetooth</button>
+  </div>
+  <div class="row" id="wifiRow">
+    <input type="text" id="ip" placeholder="ESP32 IP e.g. 192.168.4.1" value="192.168.4.1">
+  </div>
+  <div class="row"><button id="conn">Connect</button><span id="status">Not connected</span></div>
+</div>
 
-  <section class="panel side">
-    <h3>JOINT CONTROL</h3>
+<div class="card">
+  <div id="pad"><div id="knob"></div></div>
+  <div class="lbl"><span>X: <b id="vx">0</b></span><span>Y: <b id="vy">0</b></span></div>
+</div>
 
-    <div class="control">
-      <label>Base Rotation <output id="baseVal">0°</output></label>
-      <input id="base" type="range" min="-180" max="180" value="0">
-    </div>
+<div class="card">
+  <div class="lbl"><span>Speed</span><span id="spv">50</span></div>
+  <input type="range" id="speed" min="0" max="100" value="50">
+  <div class="row" style="margin-top:8px">
+    <button id="gOpen">Gripper Open</button><button id="gClose">Gripper Close</button>
+  </div>
+  <div class="row">
+    <button id="mMan" class="on">Manual</button><button id="mAuto">Auto</button>
+  </div>
+</div>
 
-    <div class="control">
-      <label>Shoulder <output id="shoulderVal">20°</output></label>
-      <input id="shoulder" type="range" min="-45" max="100" value="20">
-    </div>
+<div class="card" id="joints"></div>
+<button id="estop" style="width:100%">EMERGENCY STOP</button>
 
-    <div class="control">
-      <label>Elbow <output id="elbowVal">-35°</output></label>
-      <input id="elbow" type="range" min="-120" max="100" value="-35">
-    </div>
+<script>
+const $ = id => document.getElementById(id);
+let mode = 'wifi', ble = null, connected = false, speed = 50;
 
-    <div class="control">
-      <label>Wrist <output id="wristVal">0°</output></label>
-      <input id="wrist" type="range" min="-90" max="90" value="0">
-    </div>
-
-    <div class="control">
-      <label>Gripper <output id="gripVal">Open</output></label>
-      <input id="grip" type="range" min="0" max="100" value="70">
-    </div>
-
-    <div class="actions">
-      <button class="light" onclick="resetArm()">RESET POSITION</button>
-      <button class="red" onclick="stopArm()">STOP</button>
-      <button onclick="setGrip(100)">GRIP OPEN</button>
-      <button onclick="setGrip(0)">GRIP CLOSE</button>
-    </div>
-
-    <p class="note">ARES 3D SIMULATION<br>Move the sliders to rotate the joints and operate the two-finger gripper.</p>
-  </section>
-</main>
-
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import {RoundedBoxGeometry} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/geometries/RoundedBoxGeometry.js';
-
-const canvas=document.getElementById('scene');
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0xd1dce1);
-
-const camera=new THREE.PerspectiveCamera(38,1,0.1,100);
-camera.position.set(6,5.5,8);
-camera.lookAt(0,2.7,0);
-
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.15;
-
-scene.add(new THREE.HemisphereLight(0xffffff,0x667783,2));
-
-const keyLight=new THREE.DirectionalLight(0xffffff,3);
-keyLight.position.set(5,9,7);
-keyLight.castShadow=true;
-scene.add(keyLight);
-
-const fillLight=new THREE.DirectionalLight(0xffffff,1.5);
-fillLight.position.set(-6,4,-5);
-scene.add(fillLight);
-
-const red=new THREE.MeshStandardMaterial({color:0xc8322d,metalness:0.55,roughness:0.27});
-const redDark=new THREE.MeshStandardMaterial({color:0x8e211e,metalness:0.55,roughness:0.32});
-const black=new THREE.MeshStandardMaterial({color:0x202a31,metalness:0.75,roughness:0.3});
-const steel=new THREE.MeshStandardMaterial({color:0xaab8c0,metalness:0.85,roughness:0.22});
-const rubber=new THREE.MeshStandardMaterial({color:0x343d43,metalness:0.1,roughness:0.8});
-
-function rounded(parent,w,h,d,mat,x,y,z,r=0.12){
-  const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,r),mat);
-  mesh.position.set(x,y,z);
-  mesh.castShadow=true;
-  mesh.receiveShadow=true;
-  parent.add(mesh);
-  return mesh;
+// Commands (one per line): J,x,y  S,speed  G,1|0  E  MODE,manual|auto  M,joint,angle
+async function send(cmd) {
+  if (!connected) return;
+  try {
+    if (mode === 'ble') {
+      await ble.writeValueWithoutResponse(new TextEncoder().encode(cmd + '\n'));
+    } else {
+      await fetch(`http://${$('ip').value}/cmd?c=${encodeURIComponent(cmd)}`, { mode: 'no-cors' });
+    }
+  } catch (e) { $('status').textContent = 'Send error'; }
 }
 
-function cylinder(parent,r1,r2,length,mat,x,y,z,axis='y'){
-  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,length,48),mat);
-  mesh.position.set(x,y,z);
-  if(axis==='z')mesh.rotation.x=Math.PI/2;
-  if(axis==='x')mesh.rotation.z=Math.PI/2;
-  mesh.castShadow=true;
-  parent.add(mesh);
-  return mesh;
+$('tWifi').onclick = () => setMode('wifi');
+$('tBle').onclick = () => setMode('ble');
+function setMode(m) {
+  mode = m; connected = false;
+  $('tWifi').classList.toggle('on', m === 'wifi');
+  $('tBle').classList.toggle('on', m === 'ble');
+  $('wifiRow').style.display = m === 'wifi' ? 'flex' : 'none';
+  $('status').textContent = 'Not connected';
 }
-
-function joint(parent,r){
-  cylinder(parent,r,r,0.26,black,0,0,0,'z');
-  cylinder(parent,r*.78,r*.78,0.29,steel,0,0,0.02,'z');
-  cylinder(parent,r*.57,r*.57,0.31,redDark,0,0,0.04,'z');
-  cylinder(parent,r*.28,r*.28,0.34,steel,0,0,0.06,'z');
-  cylinder(parent,r*.12,r*.12,0.36,black,0,0,0.08,'z');
-}
-
-function link(parent,length,width,depth){
-  rounded(parent,width,length,depth,red,0,length/2,0,0.16);
-  rounded(parent,width*.2,length*.72,depth*.12,redDark,width*.43,length/2,depth*.52,0.05);
-  rounded(parent,width*.17,length*.72,depth*.12,redDark,-width*.43,length/2,depth*.52,0.05);
-  rounded(parent,width*.55,length*.55,depth*.15,redDark,0,length/2,-depth*.53,0.08);
-  cylinder(parent,width*.25,width*.25,length*.45,steel,0,length/2,0,'z');
-}
-
-const floor=new THREE.Mesh(
-  new THREE.PlaneGeometry(200,200),
-  new THREE.MeshStandardMaterial({color:0xcbd6dc,roughness:0.9})
-);
-floor.rotation.x=-Math.PI/2;
-floor.position.y=-0.03;
-floor.receiveShadow=true;
-scene.add(floor);
-
-const grid=new THREE.GridHelper(20,40,0x8799a3,0xb6c3ca);
-grid.position.y=0;
-scene.add(grid);
-
-// ROBOT BASE
-const baseTurn=new THREE.Group();
-scene.add(baseTurn);
-
-cylinder(baseTurn,1.05,1.05,0.22,black,0,0.12,0);
-cylinder(baseTurn,0.91,0.91,0.2,steel,0,0.28,0);
-cylinder(baseTurn,0.78,0.78,0.3,red,0,0.48,0);
-cylinder(baseTurn,0.65,0.65,0.18,redDark,0,0.72,0);
-cylinder(baseTurn,0.57,0.57,0.12,black,0,0.84,0);
-
-// SHOULDER
-const shoulder=new THREE.Group();
-shoulder.position.set(0,1.0,0);
-baseTurn.add(shoulder);
-
-joint(shoulder,0.55);
-rounded(shoulder,0.92,0.42,0.9,red,0,0,0.35,0.15);
-cylinder(shoulder,0.42,0.42,0.22,black,0,0,0.49,'z');
-
-// UPPER ARM
-const upper=new THREE.Group();
-upper.position.set(0,0.12,0);
-shoulder.add(upper);
-link(upper,2.0,0.75,0.68);
-
-// ELBOW
-const elbow=new THREE.Group();
-elbow.position.set(0,2.0,0);
-upper.add(elbow);
-joint(elbow,0.43);
-rounded(elbow,0.76,0.34,0.72,red,0,0,0.28,0.12);
-
-// FOREARM
-const forearm=new THREE.Group();
-forearm.position.set(0,0.12,0);
-elbow.add(forearm);
-link(forearm,1.65,0.58,0.55);
-
-// WRIST
-const wrist=new THREE.Group();
-wrist.position.set(0,1.65,0);
-forearm.add(wrist);
-joint(wrist,0.31);
-cylinder(wrist,0.25,0.25,0.5,black,0,0.28,0,'y');
-cylinder(wrist,0.22,0.22,0.24,steel,0,0.55,0,'y');
-
-// GRIPPER MOUNT
-const palm=new THREE.Group();
-palm.position.set(0,0.7,0);
-wrist.add(palm);
-rounded(palm,0.68,0.34,0.62,red,0,0,0,0.12);
-rounded(palm,0.42,0.12,0.5,black,0,-0.21,0,0.05);
-cylinder(palm,0.18,0.18,0.16,steel,0,-0.25,0,'y');
-
-// MOVING TWO-FINGER GRIPPER
-const leftFinger=new THREE.Group();
-const rightFinger=new THREE.Group();
-palm.add(leftFinger,rightFinger);
-
-function makeFinger(group){
-  rounded(group,0.16,0.48,0.22,steel,0,-0.24,0,0.055);
-  rounded(group,0.19,0.15,0.25,black,0,-0.49,0,0.04);
-  rounded(group,0.13,0.25,0.16,rubber,0,-0.65,0,0.04);
-}
-makeFinger(leftFinger);
-makeFinger(rightFinger);
-
-function setGrip(v){
-  const gap=0.12+(Number(v)/100)*0.43;
-  leftFinger.position.x=-gap;
-  rightFinger.position.x=gap;
-  document.getElementById('gripVal').textContent=Number(v)>50?'Open':'Closed';
-  document.getElementById('grip').value=v;
-}
-setGrip(70);
-
-// JOINT CONTROLS
-const controls=['base','shoulder','elbow','wrist'];
-const outputs=['baseVal','shoulderVal','elbowVal','wristVal'];
-
-function update(){
-  const values=controls.map(id=>Number(document.getElementById(id).value));
-  baseTurn.rotation.y=THREE.MathUtils.degToRad(values[0]);
-  shoulder.rotation.z=THREE.MathUtils.degToRad(values[1]);
-  elbow.rotation.z=THREE.MathUtils.degToRad(values[2]);
-  wrist.rotation.z=THREE.MathUtils.degToRad(values[3]);
-  values.forEach((v,i)=>document.getElementById(outputs[i]).textContent=v+'°');
-}
-
-controls.forEach(id=>document.getElementById(id).addEventListener('input',update));
-document.getElementById('grip').addEventListener('input',e=>setGrip(e.target.value));
-update();
-
-window.resetArm=()=>{
-  document.getElementById('base').value=0;
-  document.getElementById('shoulder').value=20;
-  document.getElementById('elbow').value=-35;
-  document.getElementById('wrist').value=0;
-  setGrip(70);
-  update();
-  document.getElementById('status').textContent='● DEFAULT POSITION';
+$('conn').onclick = async () => {
+  if (mode === 'wifi') { connected = true; $('status').textContent = 'WiFi ready: ' + $('ip').value; return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'] }] });
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+    ble = await svc.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+    connected = true; $('status').textContent = 'Bluetooth: ' + dev.name;
+    dev.addEventListener('gattserverdisconnected', () => { connected = false; $('status').textContent = 'Disconnected'; });
+  } catch (e) { $('status').textContent = 'BLE failed (use Android Chrome)'; }
 };
 
-window.stopArm=()=>{
-  document.getElementById('status').textContent='● SIMULATION PAUSED';
-};
-
-// RESIZE
-function resize(){
-  const w=canvas.clientWidth;
-  const h=canvas.clientHeight;
-  camera.aspect=w/h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w,h,false);
+// Joystick
+const pad = $('pad'), knob = $('knob'); let x = 0, y = 0, dragging = false;
+function move(ev) {
+  const r = pad.getBoundingClientRect(), R = r.width / 2;
+  let dx = ev.clientX - (r.left + R), dy = ev.clientY - (r.top + R);
+  const d = Math.hypot(dx, dy), max = R - 42;
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  knob.style.left = (R - 42 + dx) + 'px'; knob.style.top = (R - 42 + dy) + 'px';
+  x = Math.round(dx / max * 100); y = Math.round(-dy / max * 100);
+  $('vx').textContent = x; $('vy').textContent = y;
 }
-new ResizeObserver(resize).observe(canvas);
-resize();
-
-// DRAG TO ROTATE CAMERA
-let dragging=false,lastX=0,lastY=0;
-canvas.addEventListener('pointerdown',e=>{
-  dragging=true;lastX=e.clientX;lastY=e.clientY;
-  canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener('pointerup',()=>dragging=false);
-canvas.addEventListener('pointermove',e=>{
-  if(!dragging)return;
-  const dx=e.clientX-lastX;
-  const dy=e.clientY-lastY;
-  lastX=e.clientX;lastY=e.clientY;
-  const offset=camera.position.clone();
-  const spherical=new THREE.Spherical().setFromVector3(offset);
-  spherical.theta-=dx*0.006;
-  spherical.phi=Math.max(0.25,Math.min(1.48,spherical.phi+dy*0.006));
-  spherical.radius=Math.max(5,Math.min(14,spherical.radius));
-  camera.position.setFromSpherical(spherical);
-  camera.lookAt(0,2.7,0);
-});
-
-function animate(){
-  requestAnimationFrame(animate);
-  renderer.render(scene,camera);
+function release() {
+  dragging = false; x = y = 0;
+  knob.style.left = knob.style.top = '63px';
+  $('vx').textContent = $('vy').textContent = 0; send('J,0,0');
 }
-animate();
+pad.addEventListener('pointerdown', e => { dragging = true; pad.setPointerCapture(e.pointerId); move(e); });
+pad.addEventListener('pointermove', e => dragging && move(e));
+pad.addEventListener('pointerup', release);
+pad.addEventListener('pointercancel', release);
+setInterval(() => { if (dragging) send(`J,${x},${y}`); }, 60);
+
+// Other controls
+$('speed').oninput = e => { speed = e.target.value; $('spv').textContent = speed; send('S,' + speed); };
+$('gOpen').onclick = () => send('G,1');
+$('gClose').onclick = () => send('G,0');
+$('mMan').onclick = () => { $('mMan').classList.add('on'); $('mAuto').classList.remove('on'); send('MODE,manual'); };
+$('mAuto').onclick = () => { $('mAuto').classList.add('on'); $('mMan').classList.remove('on'); send('MODE,auto'); };
+$('estop').onclick = () => { send('E'); release(); };
+
+// Joint sliders (change names/count to match your arm)
+['Base', 'Shoulder', 'Elbow', 'Wrist'].forEach((n, i) => {
+  $('joints').insertAdjacentHTML('beforeend',
+    `<div class="lbl"><span>${n}</span><span id="j${i}v">90°</span></div>
+     <input type="range" min="0" max="180" value="90" id="j${i}">`);
+  $('j' + i).oninput = e => { $('j' + i + 'v').textContent = e.target.value + '°'; send(`M,${i},${e.target.value}`); };
+});
 </script>
 </body>
 </html>
